@@ -241,7 +241,7 @@ internal sealed class FileAccessRepository : IDisposable
 
         private readonly Action _onLateAccess;
 
-        private readonly StreamWriter _logFileStream;
+        private readonly StreamWriter? _logFileStream;
 
         private Dictionary<string, FileAccessInfo>? _fileTable = new(StringComparer.OrdinalIgnoreCase);
 
@@ -299,8 +299,12 @@ internal sealed class FileAccessRepository : IDisposable
                 _existingProbes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             }
 
-            string logFilePath = Path.Combine(nodeContext.LogDirectory, "fileAccesses.log");
-            _logFileStream = File.CreateText(logFilePath);
+            // The raw file accesses are the largest log, and only the full log level keeps them.
+            if (_pluginSettings.LogLevel == LogLevel.Full)
+            {
+                string logFilePath = Path.Combine(nodeContext.LogDirectory, "fileAccesses.log");
+                _logFileStream = File.CreateText(logFilePath);
+            }
         }
 
         public void Dispose()
@@ -316,7 +320,7 @@ internal sealed class FileAccessRepository : IDisposable
         {
             if (!_isLogClosed)
             {
-                _logFileStream.Dispose();
+                _logFileStream?.Dispose();
                 _isLogClosed = true;
             }
         }
@@ -405,14 +409,14 @@ internal sealed class FileAccessRepository : IDisposable
                 {
                     if (!_isLogClosed)
                     {
-                        _logFileStream.WriteLine($"New process: PId {processId}, process name {path}, arguments {fileAccessData.ProcessArgs}");
+                        _logFileStream?.WriteLine($"New process: PId {processId}, process name {path}, arguments {fileAccessData.ProcessArgs}");
                     }
 
                     _processTable.TryAdd(processId, path);
                 }
 
                 // The log is closed after the project finished when no late access is allowed, or when the repository is disposed.
-                if (!_isLogClosed)
+                if (!_isLogClosed && _logFileStream is not null)
                 {
                     // Note: This is a hot path, so writing fields one at a time to avoid the overhead of a string.Format with many arguments.
                     _logFileStream.Write(processId);
@@ -544,7 +548,7 @@ internal sealed class FileAccessRepository : IDisposable
                     return;
                 }
 
-                _logFileStream.WriteLine(
+                _logFileStream?.WriteLine(
                     "Process exited. PId: {0}, Parent: {1}, Name: {2}, ExitCode: {3}, CreationTime: {4}, ExitTime: {5}",
                     processData.ProcessId,
                     processData.ParentProcessId,
@@ -566,7 +570,7 @@ internal sealed class FileAccessRepository : IDisposable
                 _isFinished = true;
                 if (!_isLogClosed)
                 {
-                    _logFileStream.WriteLine("Project finished");
+                    _logFileStream?.WriteLine("Project finished");
                 }
 
                 fileTable = _fileTable!;
