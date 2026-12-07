@@ -358,9 +358,6 @@ public abstract class MSBuildCachePluginBase<TPluginSettings> : ProjectCachePlug
 
     private async Task EndBuildInnerAsync(PluginLoggerBase logger, CancellationToken cancellationToken)
     {
-        // Read before DisposeAsync releases the repository.
-        int lateAccessCount = _fileAccessRepository?.LateAccessCount ?? 0;
-
         try
         {
             if (_cacheClient is not null)
@@ -381,6 +378,10 @@ public abstract class MSBuildCachePluginBase<TPluginSettings> : ProjectCachePlug
         }
 
         LogCacheStats(logger);
+
+        // Read last: MSBuild can still report file accesses while the plugin ends, and the disposed repository still counts
+        // the late ones. An access reported after this read can no longer fail the build.
+        int lateAccessCount = _fileAccessRepository?.LateAccessCount ?? 0;
 
         // File access reports arrive on MSBuild's reporting threads, where an exception would crash the build.
         // The handlers log their errors there instead, and the build fails here: MSBuild fails the build when
